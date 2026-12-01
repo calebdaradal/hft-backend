@@ -6,4 +6,5 @@ var/
 rust/target/
 data_folder.txt
 .env
+.env.example
 *.pyc
