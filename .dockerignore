@@ -1,0 +1,9 @@
+.venv
+.git
+**/__pycache__
+*.egg-info
+.pytest_cache
+var
+rust/target
+.env
+*.bat

@@ -1,0 +1,75 @@
+# Prod (VPS): the in-stack MySQL 8 below. Dev: `docker compose up -d mysql` -> published on host port 3307.
+# Later, to use a managed MySQL: point DATABASE_URL at it and drop the `mysql` service.
+name: hft
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootdev}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-hft}
+      MYSQL_USER: ${MYSQL_USER:-hft}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hft}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "${MYSQL_HOST_PORT:-3307}:3306"      # 3307 so it never collides with a local XAMPP/MariaDB on 3306
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build: { context: ., target: runtime }
+    restart: unless-stopped
+    profiles: ["app"]
+    env_file: [.env]
+    environment:
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-hft}:${MYSQL_PASSWORD:-hft}@mysql:3306/${MYSQL_DATABASE:-hft}?charset=utf8mb4
+      HFT_HOME: /data
+      COOKIE_SECURE: "true"
+    command: ["python", "-m", "hft", "api", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      mysql: { condition: service_healthy }
+    volumes:
+      - hft-data:/data
+      - ./config:/app/config:ro
+    expose: ["8000"]
+
+  # Always-on market-data recorder. Shares the API's PID namespace so the CLI's liveness checks (pid + heartbeat) work.
+  recorder:
+    build: { context: ., target: runtime }
+    restart: on-failure
+    profiles: ["app"]
+    pid: "service:api"
+    environment:
+      HFT_HOME: /data
+    command: ["python", "-m", "hft", "recorder", "run"]
+    depends_on: [api]
+    volumes:
+      - hft-data:/data
+      - ./config:/app/config:ro
+
+  # HTTPS + the built React app (from ../hft-platform-front) + reverse proxy to the API.
+  web:
+    build:
+      context: ..
+      dockerfile: hft-platform/deploy/Dockerfile.web
+    restart: unless-stopped
+    profiles: ["app"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}          # a domain name here => automatic HTTPS
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on: [api]
+    volumes:
+      - caddy-data:/data
+
+volumes:
+  mysql-data:
+  hft-data:
+  caddy-data:

@@ -1,0 +1,39 @@
+# HFT platform configuration. All values are the documented defaults (D1-D22).
+# Edit here; every command reads this file. Override the home dir with env HFT_HOME.
+
+[market]
+exchange = "binance_usdm"
+symbol = "BTCUSDT"
+tick_size = 0.1                     # verified via /fapi/v1/exchangeInfo (PRICE_FILTER)
+lot_size = 0.001                    # LOT_SIZE stepSize / minQty
+min_notional = 50.0                 # MIN_NOTIONAL
+
+[recorder]
+depth_stream = "depth@100ms"        # full diff stream (D14)
+snapshot_interval_s = 600           # periodic REST snapshot
+snapshot_limit = 1000
+segment_seconds = 30                # parquet segment rotation (max loss on hard crash)
+segment_max_rows = 20000
+probe_interval_s = 30               # latency / clock-offset probe
+stale_feed_s = 5.0                  # no message for this long => reconnect + gap marker
+prevent_sleep = true                # Windows: keep PC awake while recording
+
+[paper]
+start_balance_usdt = 1000.0         # D10
+leverage = 1                        # 1x..3x isolated (D11)
+fee_maker_bps = 2.0                 # Binance USDT-M base tier (D12) - verify vs published schedule
+fee_taker_bps = 5.0
+funding_interval_h = 8
+
+[risk]                              # D17 conservative starter limits
+max_net_position_usdt = 300.0
+daily_loss_limit_usdt = 30.0
+drawdown_kill_usdt = 100.0
+stale_feed_halt_s = 5.0
+
+[gates]                             # gate-config v1 (D22)
+k_min = 6
+n_min = 30
+p_win = 0.70
+l_win = 0.03
+d_max = 0.10

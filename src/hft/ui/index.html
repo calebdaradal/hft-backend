@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HFT Control Panel</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--panel2:#1c232c;--line:#2d333b;--tx:#e6edf3;--mut:#8b949e;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--acc:#58a6ff;--buy:#2ea043;--sell:#da3633}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;color-scheme:dark}
+header{display:flex;align-items:center;gap:18px;padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0;letter-spacing:.5px}
+nav{display:flex;gap:4px;flex:1}
+nav button{background:none;border:0;color:var(--mut);padding:8px 14px;cursor:pointer;border-radius:6px;font-size:14px}
+nav button.on{background:var(--panel2);color:var(--tx)}
+nav button:hover{color:var(--tx)}
+#upd{color:var(--mut);font-size:12px}
+main{padding:18px;max-width:1280px;margin:0 auto 260px}
+.tab{display:none}.tab.on{display:block}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 10px}
+.big{font-size:26px;font-weight:700}
+.banner{border-radius:10px;padding:16px 20px;margin-bottom:14px;border:1px solid var(--line);display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.banner.yes{background:#0f2417;border-color:#1f6f35}.banner.no{background:#2a1517;border-color:#8e2c2c}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--panel2);border:1px solid var(--line)}
+.pill.ok{color:var(--ok);border-color:#1f6f35}.pill.bad{color:var(--bad);border-color:#8e2c2c}.pill.warn{color:var(--warn);border-color:#7a5b12}.pill.acc{color:var(--acc);border-color:#1f4e8c}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px}.kv span:nth-child(odd){color:var(--mut)}
+button.btn{background:#238636;color:#fff;border:1px solid #2ea043;padding:6px 13px;border-radius:6px;cursor:pointer;font-size:13px}
+button.btn:hover{filter:brightness(1.15)}button.btn.red{background:#8e2c2c;border-color:#da3633}button.btn.gray{background:var(--panel2);border-color:var(--line);color:var(--tx)}
+button.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select,textarea{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+label{display:inline-flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px;margin:0 8px 8px 0}
+.row{display:flex;flex-wrap:wrap;align-items:flex-end}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--panel)}
+.scroll{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.ev{font-weight:600}.ev.place{color:var(--acc)}.ev.fill{color:var(--ok)}.ev.cancel,.ev.cancel_suppressed{color:var(--warn)}.ev.veto,.ev.stop,.ev.suppressed{color:var(--bad)}.ev.hold,.ev.hold_repeat,.ev.start{color:var(--mut)}
+.buy{color:var(--buy)}.sell{color:var(--sell)}
+.muted{color:var(--mut)}
+details.rec>summary{cursor:pointer;list-style:none}details.rec pre{margin:6px 0 0;white-space:pre-wrap;color:var(--mut)}
+canvas{width:100%;height:230px;display:block}
+#drawer{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);max-height:240px;display:flex;flex-direction:column;z-index:6}
+#drawer .bar{display:flex;gap:10px;align-items:center;padding:6px 14px;border-bottom:1px solid var(--line);cursor:pointer;flex-wrap:wrap}
+#drawer pre{margin:0;padding:8px 14px;overflow:auto;flex:1;font-size:12px;white-space:pre-wrap}
+#jprog{display:none;align-items:center;gap:10px;flex:1;min-width:260px}
+#jprog .track{flex:1;height:12px;background:var(--line);border-radius:6px;overflow:hidden}
+#jprog .fill{height:100%;width:0;background:#3fb950;transition:width .6s}
+#jprog .track.wait .fill{width:35%;animation:jslide 1.4s ease-in-out infinite alternate}
+@keyframes jslide{from{margin-left:0}to{margin-left:65%}}
+#drawer.min pre{display:none}
+.hint{color:var(--mut);font-size:12px;margin:4px 0 10px}
+.chk{display:flex;gap:8px;align-items:center;margin:2px 0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chips label{flex-direction:row;align-items:center;gap:4px;margin:0;color:var(--tx);background:var(--panel2);padding:3px 8px;border-radius:99px;border:1px solid var(--line)}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+  <h1>HFT CONTROL PANEL</h1>
+  <nav id="nav">
+    <button data-t="dash" class="on">Dashboard</button>
+    <button data-t="live">Live decisions</button>
+    <button data-t="data">Data &amp; research</button>
+    <button data-t="logs">Logs</button>
+    <button data-t="exp">Exports &amp; reports</button>
+  </nav>
+  <span id="upd">connecting...</span>
+</header>
+<main>
+
+<section id="dash" class="tab on">
+  <div id="banner" class="banner"></div>
+  <div class="grid">
+    <div class="card"><h2>Recorder (market data)</h2><div id="rec"></div>
+      <div class="row" style="margin-top:10px"><button class="btn" onclick="act('recorder_start')">Start recorder</button>&nbsp;<button class="btn red" onclick="act('recorder_stop')">Stop recorder</button></div>
+      <div class="hint">Records live Binance BTCUSDT order book + trades. Needs days of data before paper trading is allowed.</div>
+      <div style="margin-top:12px;border-top:1px solid var(--bd,#2a3140);padding-top:10px"><div class="muted">Data folder (where all recordings, logs and runs are stored)</div>
+        <div class="row" style="margin-top:6px"><input id="home_in" style="flex:1;min-width:200px" placeholder="e.g. D:\hft-data (empty = default)">&nbsp;<button class="btn" onclick="setHome()">Change</button></div>
+        <label class="hint"><input type="checkbox" id="home_copy" checked> copy existing data to the new folder (needs recorder/paper stopped)</label></div></div>
+    <div class="card"><h2>Paper trading</h2><div id="paper"></div>
+      <div class="row" style="margin-top:10px">
+        <label>Run name<input id="p_name" value="paper" size="10"></label>
+        <label>Strategy<select id="p_strat"></select></label>
+        <label>Paper money (USDT)<input id="p_cap" type="number" value="1000" size="8" style="width:110px"></label>
+      </div>
+      <div class="row">
+        <button class="btn" onclick="paperStart()">Start</button>&nbsp;
+        <button class="btn gray" onclick="act('paper_resume',{name:v('p_name')})">Resume</button>&nbsp;
+        <button class="btn red" onclick="act('paper_stop',{name:v('p_name')})">Stop</button>&nbsp;
+        <button class="btn gray" onclick="paperReset()">Clear kill-switch</button>
+      </div>
+      <div class="hint">Start is refused until the readiness check passes. Stop saves state; Resume continues exactly where it left off.</div></div>
+  </div>
+  <div class="grid" style="margin-top:14px">
+    <div class="card" style="grid-column:1/-1"><h2>Equity &mdash; <select id="runsel" onchange="selRun()"></select></h2>
+      <div id="stats" class="row" style="gap:26px;margin-bottom:8px"></div>
+      <canvas id="chart" width="1200" height="230"></canvas></div>
+    <div class="card" style="grid-column:1/-1"><h2>Recent fills</h2><div class="scroll" style="max-height:260px"><table id="fills"></table></div></div>
+  </div>
+</section>
+
+<section id="live" class="tab">
+  <div class="card">
+    <h2>Why the bot did what it did &mdash; <select id="lrun" onchange="loadDecisions()"></select></h2>
+    <div class="chips" id="achips"></div>
+    <div class="row"><label>Search<input id="lq" placeholder="reason code, price, ..." oninput="loadDecisions()"></label>
+      <label>Show last<select id="ln" onchange="loadDecisions()"><option>100</option><option selected>200</option><option>500</option><option>1000</option></select></label>
+      <label>Auto-refresh<select id="lauto"><option value="3">3 s</option><option value="0">off</option></select></label></div>
+    <div class="hint">Every action has a reason code and the inputs it used (fair value, spread, position, volatility...). Click a row for the full record. "hold" = it deliberately did nothing and says why.</div>
+    <div class="scroll" style="max-height:640px"><table id="dec"></table></div>
+  </div>
+</section>
+
+<section id="data" class="tab">
+  <div class="grid">
+    <div class="card"><h2>1. Build dataset from recorded data</h2>
+      <div class="row"><label>From (UTC)<input id="d_s" placeholder="2026-11-27T00:00"></label><label>To (UTC)<input id="d_e" placeholder="blank = everything"></label></div>
+      <div id="rawinfo" class="muted" style="margin:6px 0"></div>
+      <button class="btn" onclick="act('data_build',{start:'',end:''})">Build from all recorded data</button>&nbsp;
+      <button class="btn gray" onclick="act('data_build',{start:v('d_s'),end:v('d_e')})">Build for the range above</button>
+      <div style="margin-top:8px"><b>Quick slice (fast testing):</b>
+        <button class="btn" onclick="quickSlice(15)">15 min</button>&nbsp;
+        <button class="btn" onclick="quickSlice(20)">20 min</button></div>
+      <div class="hint">Cleans and checks the raw recording (gate G0). Times are UTC; blank = everything. Quick slice builds a small dataset starting at the "From" time (or the start of the recording if blank). Evaluate/Replay on it finish in minutes instead of hours, but the G3 verdict will say INSUFFICIENT (too little data) &mdash; that is expected.</div></div>
+    <div class="card"><h2>2. Validation controls</h2>
+      <button class="btn" onclick="act('controls')">Run controls</button>&nbsp;<button class="btn gray" onclick="act('filters')">Check exchange filters</button>
+      <div class="hint">Must be green before any strategy verdict counts. Re-run after code changes.</div></div>
+    <div class="card"><h2>3. Evaluate / replay</h2>
+      <div class="row"><label>Dataset<select id="e_ds"></select></label><label>Strategy<select id="e_st"></select></label></div>
+      <button class="btn" onclick="act('evaluate',{dataset:v('e_ds'),strategy:v('e_st')})">Evaluate (gates G0-G3)</button>&nbsp;
+      <button class="btn gray" onclick="act('replay',{dataset:v('e_ds'),strategy:v('e_st'),capital:v('p_cap')})">Replay (backtest + decision log)</button>
+      <div class="hint">Evaluate decides whether the strategy is allowed to paper trade. Replay saves a run you can inspect on the Live tab.</div></div>
+  </div>
+  <div class="grid" style="margin-top:14px">
+    <div class="card"><h2>Latest research verdict</h2><div id="verdict"></div></div>
+    <div class="card"><h2>Datasets</h2><div class="scroll" style="max-height:300px"><table id="dsets"></table></div></div>
+  </div>
+</section>
+
+<section id="logs" class="tab">
+  <div class="card"><h2>System logs</h2>
+    <div class="row"><label>Stream<select id="gs" onchange="loadLogs()"></select></label>
+      <label>Search<input id="gq" oninput="loadLogs()"></label>
+      <label>Last<select id="gn" onchange="loadLogs()"><option>100</option><option selected>300</option><option>1000</option></select></label>
+      <label>Auto-refresh<select id="gauto"><option value="3">3 s</option><option value="0">off</option></select></label></div>
+    <div class="hint">errors = anything that went wrong &middot; recorder = data feed health &middot; orders = order lifecycle &middot; risk = limits &amp; kill-switch &middot; decision = why.</div>
+    <div class="scroll" style="max-height:660px"><pre id="logbox" class="mono" style="margin:0;padding:8px;white-space:pre-wrap"></pre></div>
+  </div>
+</section>
+
+<section id="exp" class="tab">
+  <div class="grid">
+    <div class="card"><h2>Export data</h2>
+      <div class="row"><label>What<select id="x_w"></select></label><label>Format<select id="x_f"><option>csv</option><option>json</option><option>jsonl</option><option>parquet</option></select></label></div>
+      <div class="row"><label>Run name (fills, equity, markouts)<select id="x_n"></select></label><label>Dataset (trades, markouts, data)<select id="x_d"></select></label></div>
+      <button class="btn" onclick="act('export',{what:v('x_w'),format:v('x_f'),name:v('x_n'),dataset:v('x_d')})">Export</button>
+      <div class="hint">Files appear in the list on the right and can be downloaded.</div></div>
+    <div class="card"><h2>HTML report for a run</h2>
+      <div class="row"><label>Run<select id="r_n"></select></label></div>
+      <button class="btn" onclick="act('report',{name:v('r_n')})">Build report</button></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h2>Exported files &amp; reports</h2><div class="scroll" style="max-height:420px"><table id="files"></table></div></div>
+</section>
+
+</main>
+
+<div id="drawer" class="min">
+  <div class="bar" onclick="document.getElementById('drawer').classList.toggle('min')">
+    <b>Jobs</b><span id="jstat" class="muted">no jobs yet</span>
+    <span id="jprog"><span class="track"><div class="fill"></div></span><span id="jptxt" class="mono"></span></span>
+    <span class="muted" style="margin-left:auto">click to expand</span>
+  </div>
+  <pre id="jout"></pre>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), v=id=>($(id)||{}).value;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const num=(x,d=2)=>x==null||isNaN(x)?'-':Number(x).toFixed(d);
+let S=null, curJob=null, selected=null;
+const ACTIONS=['place','fill','cancel','hold','veto','suppressed','cancel_suppressed','stop','start','hold_repeat'];
+const chosen=new Set(['place','fill','cancel','veto','stop','suppressed','cancel_suppressed','hold']);
+
+async function api(path,opts){const r=await fetch(path,opts);return r.json();}
+async function act(action,params={}){
+  const r=await api('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-HFT-UI':'1'},body:JSON.stringify({action,params})});
+  if(r.error){alert(r.error);return;}
+  curJob=r.job;$('drawer').classList.remove('min');pollJob();
+}
+async function setHome(){
+  const path=$('home_in').value.trim();
+  if(!confirm(path?`Switch data folder to:\n${path}\n\n`+($('home_copy').checked?'Existing data will be copied (can take a while for large recordings).':'Existing data will NOT be copied; it stays in the old folder.'):'Reset data folder to the default?'))return;
+  const r=await api('/api/home',{method:'POST',headers:{'Content-Type':'application/json','X-HFT-UI':'1'},body:JSON.stringify({path,copy:$('home_copy').checked})});
+  if(r.error){alert(r.error);return;}
+  $('home_in').value='';curJob=r.job;$('drawer').classList.remove('min');pollJob();
+}
+function paperStart(){
+  const r=S&&S.readiness; let force='';
+  if(r&&!r.ready){
+    force=prompt('Research has NOT passed yet, so paper trading is refused.\n\nTo run anyway (logged; the run is permanently marked FORCED and is not evidence), type a reason. Cancel to abort.');
+    if(!force)return;
+  }
+  act('paper_start',{name:v('p_name'),strategy:v('p_strat'),capital:v('p_cap'),force});
+}
+function paperReset(){const n=prompt('Why is it safe to clear the kill-switch? (logged)');if(n)act('paper_reset',{name:v('p_name'),note:n});}
+
+function fmtEta(s){s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${m}m`:m?`${m}m ${s%60}s`:`${s}s`}
+function renderProg(j){
+  const box=$('jprog'), p=j.progress;
+  if(!p||j.status!=='running'){box.style.display='none';return}
+  box.style.display='flex';
+  const tr=box.querySelector('.track'), fill=box.querySelector('.fill');
+  if(p.frac==null){tr.classList.add('wait');fill.style.width='';$('jptxt').textContent=p.label+' ...';return}
+  tr.classList.remove('wait');fill.style.width=(p.frac*100).toFixed(1)+'%';
+  $('jptxt').textContent=`${(p.frac*100).toFixed(1)}%  ·  `+(p.eta!=null?`about ${fmtEta(p.eta)} left`:'estimating time left...')+`  ·  ${p.label}`;
+}
+async function pollJob(){
+  if(!curJob)return;
+  const j=await api('/api/job?id='+curJob);
+  $('jstat').innerHTML=`<span class="pill ${j.status=='done'?'ok':j.status=='failed'?'bad':'warn'}">${esc(j.status)}</span> ${esc(j.title)} <span class="muted mono">${esc(j.cmd)}</span>`;
+  const el=$('jout');const atEnd=el.scrollTop+el.clientHeight>=el.scrollHeight-20;
+  el.textContent=j.output||'(running...)';if(atEnd)el.scrollTop=el.scrollHeight;
+  renderProg(j);
+  if(j.status==='running')setTimeout(pollJob,1000);else refresh();
+}
+
+/* ---------------- state ---------------- */
+function pill(t,c){return `<span class="pill ${c}">${esc(t)}</span>`}
+async function refresh(){
+  try{S=await api('/api/state')}catch(e){$('upd').textContent='server not reachable';return}
+  $('upd').textContent='updated '+new Date().toLocaleTimeString();
+  renderBanner();renderRecorder();renderPaper();fillSelects();renderVerdict();renderDatasets();renderFiles();
+  if(!selected)selected=(S.paper[0]||S.runs[0]||{}).name||null;
+  loadSeries();
+}
+function renderBanner(){
+  const r=S.readiness,b=$('banner');b.className='banner '+(r.ready?'yes':'no');
+  b.innerHTML=`<div><div class="muted">CAN I START PAPER TRADING?</div><div class="big" style="color:${r.ready?'var(--ok)':'var(--bad)'}">${r.ready?'YES':'NO'}</div></div>
+  <div style="flex:1;min-width:300px">${Object.entries(r.checks).map(([k,x])=>`<div class="chk">${x?pill('ok','ok'):pill('no','bad')} ${esc(k.replaceAll('_',' '))}</div>`).join('')}
+  ${r.actions.map(a=>`<div class="muted">&rarr; ${esc(a)}</div>`).join('')}</div>`;
+}
+function renderRecorder(){
+  const r=S.recorder;let h='';
+  if(!r)h=pill('never started','warn');
+  else{
+    h=(r.alive?pill('RUNNING','ok'):pill('NOT RUNNING','bad'))+' '+(r.connected?pill('connected','ok'):pill('disconnected','bad'))+
+    `<div class="kv" style="margin-top:8px"><span>uptime</span><span>${Math.round(r.uptime_s/60)} min</span><span>rows / segments</span><span>${r.rows_written} / ${r.segments_written}</span>
+    <span>written</span><span>${num(r.bytes_written/1e6,1)} MB</span><span>gaps / reconnects</span><span>${r.gaps} / ${r.reconnects}</span>
+    <span>latency p50/p95</span><span>${r.rtt_ms_p50} / ${r.rtt_ms_p95} ms</span><span>last error</span><span>${esc(r.last_error||'-')}</span></div>`;
+  }
+  h+=`<div class="muted" style="margin-top:6px">disk free <b style="color:${S.disk_free_gb<20?'var(--bad)':'var(--tx)'}">${S.disk_free_gb} GB</b> of ${S.disk_total_gb} GB &middot; data folder <b class="mono">${esc(S.home)}</b> <span class="muted">(${esc(S.home_source)}${S.home_source==='env'?' - HFT_HOME variable overrides the setting':''})</span></div>`;
+  $('rec').innerHTML=h;
+}
+function renderPaper(){
+  if(!S.paper.length){$('paper').innerHTML=pill('no paper run yet','warn');return}
+  $('paper').innerHTML=S.paper.map(p=>{const st=p.status||{},sp=p.spec;
+    const lvl={active:'ok',alert:'warn',probation:'warn',paused:'bad',halted:'bad'}[st.monitor]||'acc';
+    return `<div style="margin-bottom:10px"><b>${esc(p.name)}</b> ${p.service.alive?pill('RUNNING','ok'):pill('NOT RUNNING','bad')} ${st.status?pill(st.status,'acc'):''} ${st.monitor?pill('monitor: '+st.monitor,lvl):''} ${sp.forced?pill('FORCED','bad'):''}
+    <div class="kv" style="margin-top:6px"><span>strategy / money</span><span>${esc(sp.strategy)} / ${sp.capital} USDT</span>
+    <span>equity / PnL</span><span>${num(st.equity)} / <b class="${(st.pnl||0)>=0?'buy':'sell'}">${num(st.pnl,4)}</b></span>
+    <span>position / fills</span><span>${num(st.position,4)} BTC / ${st.fills??'-'}</span><span>fees</span><span>${num(st.fees,4)}</span>
+    <span>why stopped</span><span>${esc(st.reason||'-')}</span></div></div>`}).join('');
+}
+function fillSelects(){
+  const runs=[...S.paper.map(p=>p.name),...S.runs.map(r=>r.name)];
+  const keep=(id,opts,def)=>{const e=$(id);if(!e)return;const cur=e.value;e.innerHTML=opts.map(o=>`<option value="${esc(o[0])}">${esc(o[1])}</option>`).join('');if(opts.some(o=>String(o[0])===cur))e.value=cur;else if(def!=null)e.value=def};
+  const ro=runs.map(n=>[n,n]);
+  for(const id of ['runsel','lrun','x_n','r_n'])keep(id,ro.length?ro:[['','(none yet)']],selected);
+  const dso=S.datasets.map(d=>[d.dataset_id,`#${d.dataset_id} ${d.name} [${d.tag}]`]);
+  for(const id of ['e_ds','x_d'])keep(id,id=='x_d'?[['','-'],...dso]:dso);
+  const st=S.strategies.map(x=>[x,x]);for(const id of ['p_strat','e_st'])keep(id,st);
+  keep('gs',[['all','all'],...S.streams.map(x=>[x,x])]);
+  keep('x_w',['logs','decisions','orders','risk','errors','recorder','system','fills','equity','trades','markouts','data'].map(x=>[x,x]));
+}
+function selRun(){selected=v('runsel');$('lrun').value=selected;loadSeries();}
+function renderVerdict(){
+  const x=S.verdict;if(!x){$('verdict').innerHTML=pill('no evaluation yet','warn');return}
+  $('verdict').innerHTML=`<div>${pill(x.overall,x.overall=='PASS'?'ok':x.overall=='FAIL'?'bad':'warn')} <span class="muted">dataset #${x.dataset_id} (${esc(x.dataset_tag)}) &middot; span ${num(x.span_hours)} h &middot; G3 needs ${num(x.hours_needed_for_g3,1)} h</span></div>
+  <div style="margin-top:8px">${Object.entries(x.gates).map(([k,g])=>`${esc(k)} ${pill(g,g=='PASS'?'ok':g=='FAIL'?'bad':'warn')}`).join(' &nbsp;')}</div>
+  ${x.note?`<div class="muted" style="margin-top:8px">${esc(x.note)}</div>`:''}<div class="muted" style="margin-top:6px">evidence: ${x.evidence?'yes':'<b>no (legacy / fixture data)</b>'} &middot; ${x.report_path?`<a href="/files/reports/${encodeURIComponent(x.report_path.split(/[\\/]/).pop())}">full report</a>`:''}</div>`;
+}
+function renderRaw(){
+  const r=S.raw,iso=t=>new Date(t*1e3).toISOString().slice(0,16);
+  if(!r){$('rawinfo').innerHTML=pill('no recorded data yet','warn');return}
+  $('rawinfo').innerHTML=`Recorded: <b>${iso(r.start)}</b> &rarr; <b>${iso(r.end)}</b> UTC &middot; ${num((r.end-r.start)/3600,2)} h &middot; ${r.segments} segments &middot; ${r.mb} MB`;
+  $('d_s').placeholder=iso(r.start);$('d_e').placeholder=iso(r.end)+' (blank = everything)';
+}
+function quickSlice(min){
+  const iso=t=>new Date(t*1e3).toISOString().slice(0,16);
+  let s=v('d_s');
+  if(!s){if(!S.raw){alert('No recorded data yet');return}s=iso(S.raw.start+60)}
+  const t=Date.parse(s+(s.length<=10?'T00:00':'')+':00Z');
+  if(isNaN(t)){alert('Bad From time');return}
+  const e=new Date(t+min*6e4).toISOString().slice(0,16);
+  act('data_build',{start:s,end:e,name:'slice-'+min+'m'});
+}
+function renderDatasets(){
+  renderRaw();
+  $('dsets').innerHTML='<tr><th>#</th><th>name</th><th>tag</th><th>events</th><th>quality</th><th>span h</th></tr>'+S.datasets.map(d=>`<tr><td>${d.dataset_id}</td><td>${esc(d.name)}</td><td>${esc(d.tag)}</td><td>${Number(d.n_events).toLocaleString()}</td><td>${num(d.quality_score,3)}</td><td>${num((d.end_ts-d.start_ts)/3.6e12)}</td></tr>`).join('');
+}
+function renderFiles(){
+  $('files').innerHTML='<tr><th>file</th><th>size</th><th>modified</th></tr>'+(S.files.map(f=>`<tr><td><a href="/files/${f.dir}/${encodeURIComponent(f.name)}" ${f.name.endsWith('.html')?'target="_blank"':''}>${esc(f.dir)}/${esc(f.name)}</a></td><td>${num(f.size/1024,1)} KB</td><td>${new Date(f.mtime*1000).toLocaleString()}</td></tr>`).join('')||'<tr><td colspan=3 class="muted">nothing exported yet</td></tr>');
+}
+
+/* ---------------- equity chart ---------------- */
+async function loadSeries(){
+  if(!selected){$('stats').innerHTML='<span class="muted">no run yet &mdash; start paper trading or run a replay</span>';draw([]);$('fills').innerHTML='';return}
+  const d=await api('/api/series?name='+encodeURIComponent(selected));
+  const eq=d.equity||[];draw(eq);
+  const last=eq[eq.length-1],first=eq[0];
+  $('stats').innerHTML=last?`<div><div class="muted">equity</div><div class="big">${num(last.equity)}</div></div><div><div class="muted">PnL</div><div class="big ${last.equity>=first.equity?'buy':'sell'}">${num(last.equity-first.equity,4)}</div></div><div><div class="muted">position</div><div class="big">${num(last.pos,4)}</div></div><div><div class="muted">mid</div><div class="big">${num(last.mid,1)}</div></div>`:'<span class="muted">no equity samples yet</span>';
+  $('fills').innerHTML='<tr><th>time</th><th>side</th><th>price</th><th>qty</th><th>maker</th><th>fee</th><th>strategy</th></tr>'+(d.fills||[]).slice().reverse().map(f=>`<tr><td class="mono">${new Date(f.ts/1e6).toISOString().slice(11,23)}</td><td class="${f.side=='buy'?'buy':'sell'}">${esc(f.side)}</td><td>${num(f.px,1)}</td><td>${f.qty}</td><td>${f.maker?'maker':'taker'}</td><td>${num(f.fee,5)}</td><td>${esc(f.strategy_id)}</td></tr>`).join('');
+}
+function draw(eq){
+  const c=$('chart'),x=c.getContext('2d'),W=c.width=c.clientWidth*devicePixelRatio,H=c.height=230*devicePixelRatio;
+  x.clearRect(0,0,W,H);x.fillStyle='#161b22';x.fillRect(0,0,W,H);
+  if(eq.length<2){x.fillStyle='#8b949e';x.font=`${14*devicePixelRatio}px sans-serif`;x.fillText('no equity data yet',20,40);return}
+  const ys=eq.map(p=>p.equity),lo=Math.min(...ys),hi=Math.max(...ys),sp=(hi-lo)||1,pad=24*devicePixelRatio;
+  x.strokeStyle='#2d333b';x.lineWidth=1;for(let i=0;i<5;i++){const y=pad+(H-2*pad)*i/4;x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke()}
+  x.strokeStyle=ys[ys.length-1]>=ys[0]?'#3fb950':'#f85149';x.lineWidth=2*devicePixelRatio;x.beginPath();
+  ys.forEach((y,i)=>{const px=i*W/(ys.length-1),py=H-pad-(y-lo)/sp*(H-2*pad);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke();
+  x.fillStyle='#8b949e';x.font=`${11*devicePixelRatio}px sans-serif`;x.fillText(hi.toFixed(2),6,pad-8);x.fillText(lo.toFixed(2),6,H-6);
+}
+
+/* ---------------- decisions ---------------- */
+function chips(){
+  $('achips').innerHTML=ACTIONS.map(a=>`<label><input type="checkbox" ${chosen.has(a)?'checked':''} onchange="this.checked?chosen.add('${a}'):chosen.delete('${a}');loadDecisions()"> <span class="ev ${a}">${a}</span></label>`).join('');
+}
+const hum=s=>String(s||'').replaceAll('_',' ');
+async function loadDecisions(){
+  const n=v('lrun');if(!n)return;
+  const d=await api(`/api/decisions?name=${encodeURIComponent(n)}&n=${v('ln')}&actions=${[...chosen].join(',')}&q=${encodeURIComponent(v('lq'))}`);
+  const rows=(d.records||[]).slice().reverse();
+  const skip=new Set(['ts','ts_ns','run_id','stream','component','event','sim_ts','strategy','code','action']);
+  $('dec').innerHTML='<tr><th>time</th><th>action</th><th>why (reason)</th><th>key inputs</th></tr>'+(rows.map(r=>{
+    const kv=['side','px','qty','fair','spread','position','vol','open_orders','signal'].filter(k=>r[k]!==undefined).map(k=>`${k}=${typeof r[k]=='number'?+r[k].toPrecision(7):esc(r[k])}`).join(' &nbsp;');
+    const t=(r.ts||'').slice(11,23)||(r.sim_ts?new Date(r.sim_ts/1e6).toISOString().slice(11,23):'');
+    const ev=r.event||r.action;
+    return `<tr><td class="mono">${esc(t)}</td><td class="ev ${esc(ev)}">${esc(ev)}</td><td colspan=1><details class="rec"><summary>${esc(hum(r.code||r.reason||r.why||''))}</summary><pre class="mono">${esc(JSON.stringify(r,null,1))}</pre></details></td><td class="mono muted">${kv}</td></tr>`}).join('')||'<tr><td colspan=4 class="muted">no decisions yet for this run</td></tr>');
+}
+
+/* ---------------- logs ---------------- */
+async function loadLogs(){
+  const d=await api(`/api/logs?stream=${v('gs')||'all'}&n=${v('gn')}&q=${encodeURIComponent(v('gq'))}`);
+  const el=$('logbox'),atEnd=el.parentElement.scrollTop+el.parentElement.clientHeight>=el.parentElement.scrollHeight-30;
+  el.textContent=(d.records||[]).map(r=>r.line).join('\n')||'(no log lines yet)';
+  if(atEnd)el.parentElement.scrollTop=el.parentElement.scrollHeight;
+}
+
+/* ---------------- tabs & timers ---------------- */
+function tab(t){document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('on',e.id===t));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));history.replaceState(0,'','#'+t);
+  if(t==='live')loadDecisions();if(t==='logs')loadLogs();if(t==='dash')loadSeries();}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+chips();
+refresh().then(()=>{const h=location.hash.slice(1);if(h&&$(h))tab(h);});
+setInterval(refresh,5000);
+setInterval(()=>{if($('live').classList.contains('on')&&v('lauto')!=='0')loadDecisions()},3000);
+setInterval(()=>{if($('logs').classList.contains('on')&&v('gauto')!=='0')loadLogs()},3000);
+</script>
+</body>
+</html>
