@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     auto_migrate: bool = True                     # run Alembic upgrade on API startup
     mirror_interval_s: int = 300                  # SQLite -> MySQL mirror cadence (0 = disabled)
     ws_push_interval_s: float = 1.0
+    supervisor_enabled: bool = True               # keep recorder/paper alive according to the UI's desired state
+    supervisor_interval_s: float = 10.0
 
     @property
     def cors_list(self) -> list[str]:

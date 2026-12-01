@@ -6,12 +6,12 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from hft.api import auth, db, jobs, mirror, routes, ws
+from hft.api import auth, bot, db, jobs, mirror, routes, ws
 from hft.api.settings import get_settings
 
 log = logging.getLogger("hft.api")
@@ -32,12 +32,22 @@ async def lifespan(app: FastAPI):
     with db.session() as s:
         log.info("admin: %s", auth.ensure_admin(s))
     mirror.start_background()
+    if st.supervisor_enabled:
+        bot.start_supervisor(st.supervisor_interval_s)
     yield
+    bot.stop_supervisor()
+
+
+async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
+    """Never answer with a bare 'Internal Server Error': the UI shows `detail`."""
+    log.exception("unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse({"detail": f"{type(exc).__name__}: {exc}"}, status_code=500)
 
 
 def create_app() -> FastAPI:
     st = get_settings()
     app = FastAPI(title="HFT Platform API", version="0.1.0", lifespan=lifespan)
+    app.add_exception_handler(Exception, _unhandled)
     if st.cors_list:
         app.add_middleware(
             CORSMiddleware,

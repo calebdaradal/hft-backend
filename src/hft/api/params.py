@@ -85,21 +85,27 @@ def _dump(cfg: dict) -> str:
 
 
 def override_path(run: str) -> Path:
-    return config.subdir("overrides") / f"{run}.toml"
+    """Pure path computation - reading never creates directories (that used to turn a permissions problem into a 500)."""
+    return config.home() / "overrides" / f"{run}.toml"
 
 
 def write_override(run: str, params: dict[str, dict]) -> Path | None:
-    """Merge validated params over the base config and write the per-run file. None if there is nothing to override."""
+    """Merge validated params over the base config and write the per-run file. None if there is nothing to override.
+    Raises OSError if the data folder is not writable (callers turn that into a readable error)."""
     if not params:
         return None
     merged = {sec: dict(kv) for sec, kv in config.load_config().items()}
     for sec, kv in params.items():
         merged.setdefault(sec, {}).update(kv)
     p = override_path(run)
+    p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(_dump(merged), encoding="utf-8")
     return p
 
 
 def env_for(run: str) -> dict:
-    p = override_path(run)
-    return {"HFT_CONFIG": str(p)} if p.exists() else {}
+    try:
+        p = override_path(run)
+        return {"HFT_CONFIG": str(p)} if p.exists() else {}
+    except OSError:
+        return {}

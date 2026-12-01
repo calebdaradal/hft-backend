@@ -98,8 +98,15 @@ def emit(stream: str, component: str, event: str, **fields) -> dict:
     line = json.dumps(rec, default=str, separators=(",", ":"))
     day = rec["ts"][:10].replace("-", "")
     with _lock:
-        fh = _fh(stream, day)
-        fh.write(line + "\n")
+        try:
+            _fh(stream, day).write(line + "\n")
+        except (OSError, ValueError):
+            # a stale/invalid handle (seen when started detached without a console) must never kill the bot: reopen once
+            _handles.pop(stream, None)
+            try:
+                _fh(stream, day).write(line + "\n")
+            except (OSError, ValueError):
+                pass
     return rec
 
 

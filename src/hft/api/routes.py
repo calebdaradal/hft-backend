@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from hft.api import auth, db, jobs, live, mirror, params
+from hft.api import auth, bot, db, jobs, live, mirror, params
 from hft.api.db import get_session
 from hft.api.models import AuditLog, RunSpec, RunSummary, SqliteMirror, StrategyPreset, User
 from hft.core import config
@@ -196,10 +196,14 @@ def _start_paper(s: Session, user: User, request: Request, b: PaperStartIn) -> d
         raise HTTPException(400, str(e)) from None
     title, args = legacy.build_action("paper_start", {"name": b.name, "strategy": b.strategy, "capital": b.capital,
                                                       "chunk_s": b.chunk_s, "force": b.force})
-    ov_path = params.write_override(b.name, clean)
-    if ov_path is None:
-        params.override_path(b.name).unlink(missing_ok=True)       # never inherit a stale override from an old run
+    try:
+        ov_path = params.write_override(b.name, clean)
+        if ov_path is None:
+            params.override_path(b.name).unlink(missing_ok=True)       # never inherit a stale override from an old run
+    except OSError as e:
+        raise HTTPException(500, f"cannot write run parameters under {config.home()}: {e}") from None
     jid = jobs.run(title, args, "paper_start", user.username, env=params.env_for(b.name))
+    bot.note_started(b.name)
     spec = s.scalar(select(RunSpec).where(RunSpec.run_name == b.name)) or RunSpec(run_name=b.name)
     spec.kind, spec.strategy, spec.capital = "paper", b.strategy, float(b.capital)
     spec.params_json, spec.preset_id, spec.job_id, spec.created_by, spec.created = json.dumps(clean), b.preset_id, jid, user.username, time.time()
@@ -227,10 +231,67 @@ def action(b: ActionIn, request: Request, user: User = Depends(auth.current_user
         _audit(s, user, request, b.action, {"params": b.params, "error": str(e)}, ok=False)
         s.commit()
         raise HTTPException(400, str(e)) from None
-    env = params.env_for(str(b.params.get("name", ""))) if b.action == "paper_resume" else None
-    jid = jobs.run(title, args, b.action, user.username, env=env)
+    if b.action in BOT_ACTIONS:                                    # direct, supervised control (no job round-trip)
+        try:
+            msg = BOT_ACTIONS[b.action](str(b.params.get("name") or "paper"))
+        except (ValueError, KeyError) as e:
+            _audit(s, user, request, b.action, {"params": b.params, "error": str(e)}, ok=False)
+            s.commit()
+            raise HTTPException(400, str(e)) from None
+        except (SystemExit, OSError, RuntimeError) as e:
+            _audit(s, user, request, b.action, {"params": b.params, "error": str(e)}, ok=False)
+            s.commit()
+            raise HTTPException(500, str(e) or type(e).__name__) from None
+        _audit(s, user, request, b.action, {"params": b.params, "result": msg})
+        return {"job": None, "message": msg}
+    jid = jobs.run(title, args, b.action, user.username)
     _audit(s, user, request, b.action, {"params": b.params, "job": jid})
     return {"job": jid}
+
+
+# ------------------------------------------------------------------------------------------------ bot control / health
+BOT_ACTIONS = {
+    "recorder_start": lambda _n: bot.turn_on("recorder"),
+    "recorder_stop": lambda _n: bot.turn_off("recorder"),
+    "paper_resume": lambda n: bot.turn_on("paper", n),
+    "paper_stop": lambda n: bot.turn_off("paper", n),
+}
+
+
+@router.get("/bot/health")
+def bot_health() -> dict:
+    return bot.health()
+
+
+@router.post("/bot/recorder/{op}")
+def bot_recorder(op: str, request: Request, user: User = Depends(auth.current_user), s: Session = Depends(get_session)) -> dict:
+    fns = {"start": lambda: bot.turn_on("recorder"), "stop": lambda: bot.turn_off("recorder"), "restart": bot.restart_recorder}
+    return _bot_call(s, user, request, f"recorder_{op}", fns, op, {})
+
+
+@router.post("/bot/paper/{name}/{op}")
+def bot_paper(name: str, op: str, request: Request, user: User = Depends(auth.current_user), s: Session = Depends(get_session)) -> dict:
+    if not legacy.NAME_RE.fullmatch(name):
+        raise HTTPException(400, "bad run name")
+    fns = {"start": lambda: bot.turn_on("paper", name), "stop": lambda: bot.turn_off("paper", name)}
+    return _bot_call(s, user, request, f"paper_{op}", fns, op, {"name": name})
+
+
+def _bot_call(s: Session, user: User, request: Request, action: str, fns: dict, op: str, detail: dict) -> dict:
+    if op not in fns:
+        raise HTTPException(404, f"unknown operation '{op}'")
+    try:
+        msg = fns[op]()
+    except ValueError as e:
+        _audit(s, user, request, action, {**detail, "error": str(e)}, ok=False)
+        s.commit()
+        raise HTTPException(400, str(e)) from None
+    except (SystemExit, OSError, RuntimeError) as e:
+        _audit(s, user, request, action, {**detail, "error": str(e)}, ok=False)
+        s.commit()
+        raise HTTPException(500, str(e) or type(e).__name__) from None
+    _audit(s, user, request, action, {**detail, "result": msg})
+    return {"message": msg}
 
 
 # ------------------------------------------------------------------------------------------------ params / presets / runs

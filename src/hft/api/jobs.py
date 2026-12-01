@@ -115,6 +115,9 @@ def _go(jid: int, args: list[str], extra_env: dict | None) -> None:
     try:
         flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         env = {**os.environ, **(extra_env or {})}
+        cfg_path = env.get("HFT_CONFIG")
+        if cfg_path and not os.path.exists(cfg_path):
+            env.pop("HFT_CONFIG")        # a dangling override path would crash every bot process at startup
         p = subprocess.Popen([sys.executable, "-m", "hft", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
                              cwd=str(config.PKG_ROOT), creationflags=flags, env=env)

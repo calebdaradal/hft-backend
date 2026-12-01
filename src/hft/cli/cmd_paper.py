@@ -8,6 +8,7 @@ import sys
 import time
 
 from hft.core import config
+from hft.core.proc import spawn_detached
 from hft.obs.logs import read_stream
 from hft.obs.render import render
 from hft.paper import service as SV
@@ -45,14 +46,7 @@ def print_status(name: str) -> None:
 
 
 def _spawn(name: str) -> int:
-    logf = open(config.subdir("logs") / "paper_stdout.txt", "a")
-    flags = 0
-    if os.name == "nt":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
-    p = subprocess.Popen([sys.executable, "-m", "hft", "paper", "run", "--name", name], stdout=logf, stderr=logf,
-                         stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
-    time.sleep(3)
-    return p.pid
+    return spawn_detached(["paper", "run", "--name", name], config.subdir("logs") / "paper_stdout.txt")
 
 
 def cmd_paper(a) -> int:

@@ -63,14 +63,11 @@ def cmd_recorder(a) -> int:
         if st and st["alive"]:
             print(f"recorder already running (pid {st['pid']}, up {st['uptime_s']}s)")
             return 0
-        logf = open(config.subdir("logs") / "recorder_stdout.txt", "a")
-        flags = 0
-        if os.name == "nt":
-            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
-        p = subprocess.Popen([sys.executable, "-m", "hft", "recorder", "run"], stdout=logf, stderr=logf, stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
-        time.sleep(4)
+        from hft.core.proc import spawn_detached
+
+        pid = spawn_detached(["recorder", "run"], config.subdir("logs") / "recorder_stdout.txt", settle_s=4)
         st = _recorder_state()
-        print(f"recorder started (pid {p.pid}). connected={st and st.get('connected')}  data -> {config.subdir('raw')}")
+        print(f"recorder started (pid {pid}). connected={st and st.get('connected')}  data -> {config.subdir('raw')}")
         print("status: hft recorder status   |   stop: hft recorder stop")
         return 0
     if a.action == "stop":
